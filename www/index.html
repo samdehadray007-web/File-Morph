@@ -1,0 +1,788 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      const saved = localStorage.getItem('color-scheme');
+      if (saved === 'light' || saved === 'dark') {
+        document.querySelector('meta[name="color-scheme"]').content = saved;
+      }
+    } catch {}
+  </script>
+  <meta name="theme-color" content="#2563eb">
+  <title>FileMorph — Offline File Converter &amp; Compressor</title>
+  <link rel="icon" type="image/svg+xml" href="assets/icon.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script src="vendor/jszip.min.js" defer></script>
+  <script src="vendor/jspdf.umd.min.js" defer></script>
+  <script src="vendor/pdf-lib.min.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand">
+        <img src="assets/icon.svg" width="32" height="32" alt="" class="brand-icon">
+        <div class="brand-text">
+          <h1 class="brand-title">FileMorph</h1>
+          <span class="offline-pill">
+            <span class="offline-dot" aria-hidden="true"></span>
+            Offline · On-device
+          </span>
+        </div>
+      </div>
+
+      <button type="button" id="theme-toggle" class="icon-btn theme-toggle" aria-label="Toggle color theme">
+        <svg class="icon-sun" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+        </svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+        </svg>
+        <span class="sr-only theme-action-label">Switch theme</span>
+      </button>
+    </header>
+
+    <main class="app-main">
+      <!-- Android Share-In quick-routing banner -->
+      <div id="share-route-banner" class="share-banner" hidden>
+        <div class="share-banner-top">
+          <span id="share-banner-text" class="share-banner-text">Shared files ready</span>
+          <button type="button" id="share-banner-close" class="btn-icon" aria-label="Dismiss shared banner" style="width:30px;height:30px;">&times;</button>
+        </div>
+        <div class="preset-chips" id="share-route-actions">
+          <button type="button" class="chip-btn is-active" data-route="convert">Convert</button>
+          <button type="button" class="chip-btn" data-route="scan">Scan</button>
+          <button type="button" class="chip-btn" data-route="compress">Compress</button>
+          <button type="button" class="chip-btn" data-route="img2pdf">Img&rarr;PDF</button>
+        </div>
+      </div>
+
+      <!-- ==================== CONVERT TAB ==================== -->
+      <section id="panel-convert" role="tabpanel" aria-labelledby="tab-convert" tabindex="0">
+        <div class="panel-inner">
+          <div class="section-intro">
+            <h2>Convert Images</h2>
+            <p>Batch convert JPG, PNG, WEBP, BMP, GIF (static frame), or SVG directly on your device.</p>
+          </div>
+
+          <div class="card">
+            <div class="dropzone" id="convert-dropzone" role="button" tabindex="0" aria-label="Select or drop images to convert">
+              <input id="convert-file-input" type="file" accept="image/jpeg,image/png,image/webp,image/bmp,image/gif,image/svg+xml,.jpg,.jpeg,.png,.webp,.bmp,.gif,.svg" multiple hidden>
+              <div class="dropzone-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="17 8 12 3 7 8"></polyline>
+                  <line x1="12" y1="3" x2="12" y2="15"></line>
+                </svg>
+              </div>
+              <p class="dropzone-title">Tap to pick images</p>
+              <p class="dropzone-sub">or drag &amp; drop multiple files here</p>
+              <div class="format-chips" aria-hidden="true">
+                <span>JPG</span><span>PNG</span><span>WEBP</span><span>BMP</span><span>GIF*</span><span>SVG</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="card controls-card">
+            <div class="control-group">
+              <span class="control-label" id="convert-format-label">Output Format</span>
+              <div class="segmented-grid cols-4" role="radiogroup" aria-labelledby="convert-format-label" id="convert-format-group">
+                <button type="button" class="seg-btn" role="radio" aria-checked="true" data-format="png">PNG</button>
+                <button type="button" class="seg-btn" role="radio" aria-checked="false" data-format="jpg">JPG</button>
+                <button type="button" class="seg-btn" role="radio" aria-checked="false" data-format="webp">WEBP</button>
+                <button type="button" class="seg-btn" role="radio" aria-checked="false" data-format="bmp">BMP</button>
+              </div>
+            </div>
+
+            <div class="control-group" id="convert-quality-wrap">
+              <div class="label-row">
+                <label class="control-label" for="convert-quality">Output Quality</label>
+                <output id="convert-quality-out" class="value-badge" for="convert-quality">92%</output>
+              </div>
+              <input type="range" id="convert-quality" min="0.1" max="1" step="0.02" value="0.92">
+              <p class="field-hint">Applies to JPG and WEBP. Higher values preserve more detail.</p>
+            </div>
+
+            <p class="lossless-note" id="convert-lossless-note" hidden>
+              PNG and BMP are lossless/uncompressed. Output may be larger than a JPG or WEBP source.
+            </p>
+
+            <label class="privacy-toggle" for="convert-strip-exif">
+              <input type="checkbox" id="convert-strip-exif" checked>
+              <span class="privacy-toggle-text">
+                <strong>Strip EXIF / GPS metadata</strong>
+                <small>Removes camera model, location &amp; timestamps on export</small>
+              </span>
+            </label>
+
+            <div class="action-row">
+              <button type="button" id="convert-run-btn" class="btn btn-primary" disabled>
+                Convert All
+              </button>
+              <button type="button" id="convert-zip-btn" class="btn btn-secondary" hidden>
+                Save ZIP
+              </button>
+              <button type="button" id="convert-clear-btn" class="btn btn-ghost" hidden>
+                Clear
+              </button>
+            </div>
+          </div>
+
+          <div id="convert-list" class="item-list" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <!-- ==================== SCAN TAB ==================== -->
+      <section id="panel-scan" role="tabpanel" aria-labelledby="tab-scan" hidden="until-found">
+        <div class="panel-inner">
+          <div class="section-intro">
+            <h2>Document Scanner</h2>
+            <p>Snap or pick a document, drag the 4 corners to straighten perspective, apply a scan preset, and export PDF.</p>
+          </div>
+
+          <div class="card controls-card">
+            <input id="scan-camera-input" type="file" accept="image/*" capture="environment" hidden>
+            <input id="scan-gallery-input" type="file" accept="image/*" multiple hidden>
+            <div class="action-row">
+              <button type="button" id="scan-camera-btn" class="btn btn-primary">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                  <circle cx="12" cy="13" r="4"></circle>
+                </svg>
+                Take Photo
+              </button>
+              <button type="button" id="scan-gallery-btn" class="btn btn-secondary">
+                Gallery
+              </button>
+            </div>
+            <p class="field-hint">100% on-device perspective warp &amp; filtering. No uploads ever.</p>
+          </div>
+
+          <!-- Interactive 4-corner perspective editor -->
+          <div id="scan-editor-card" class="card controls-card" hidden>
+            <div class="label-row">
+              <span class="control-label">1. Adjust 4 Corners</span>
+              <span class="muted-mini" id="scan-source-meta"></span>
+            </div>
+
+            <div class="scan-stage" id="scan-stage">
+              <canvas id="scan-source-canvas" class="scan-source-canvas"></canvas>
+              <svg id="scan-quad-svg" class="scan-quad-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                <polygon id="scan-quad-poly" points="8,8 92,8 92,92 8,92"></polygon>
+              </svg>
+              <button type="button" class="scan-corner-handle" data-corner="0" aria-label="Drag top-left corner"></button>
+              <button type="button" class="scan-corner-handle" data-corner="1" aria-label="Drag top-right corner"></button>
+              <button type="button" class="scan-corner-handle" data-corner="2" aria-label="Drag bottom-right corner"></button>
+              <button type="button" class="scan-corner-handle" data-corner="3" aria-label="Drag bottom-left corner"></button>
+              <canvas id="scan-loupe" class="scan-loupe" width="112" height="112" aria-hidden="true" hidden></canvas>
+            </div>
+
+            <div class="action-row">
+              <button type="button" id="scan-auto-btn" class="btn btn-secondary btn-sm">Auto-Bounds</button>
+              <button type="button" id="scan-reset-btn" class="btn btn-ghost btn-sm">Reset</button>
+              <button type="button" id="scan-rotate-btn" class="btn btn-ghost btn-sm">Rotate 90&deg;</button>
+            </div>
+
+            <div class="control-group">
+              <span class="control-label" id="scan-preset-label">2. Scan Preset</span>
+              <div class="segmented-grid cols-3" role="radiogroup" aria-labelledby="scan-preset-label" id="scan-preset-group">
+                <button type="button" class="seg-btn" role="radio" aria-checked="false" data-preset="original">Original</button>
+                <button type="button" class="seg-btn" role="radio" aria-checked="false" data-preset="clean">Doc Clean</button>
+                <button type="button" class="seg-btn" role="radio" aria-checked="false" data-preset="grayscale">Grayscale</button>
+                <button type="button" class="seg-btn" role="radio" aria-checked="false" data-preset="contrast">Contrast</button>
+                <button type="button" class="seg-btn" role="radio" aria-checked="true" data-preset="bw">Magic B&amp;W</button>
+                <button type="button" class="seg-btn" role="radio" aria-checked="false" data-preset="photo">Photo</button>
+              </div>
+            </div>
+
+            <div class="scan-preview-wrap">
+              <div class="label-row">
+                <span class="control-label">Straightened Preview</span>
+                <div class="before-after-toggle" role="group" aria-label="Compare before and after preset">
+                  <button type="button" id="scan-view-after" class="ba-btn is-active" aria-pressed="true">After</button>
+                  <button type="button" id="scan-view-before" class="ba-btn" aria-pressed="false">Before</button>
+                </div>
+              </div>
+              <div class="label-row">
+                <span class="muted-mini" id="scan-view-caption">Processed preset preview</span>
+                <span class="value-badge" id="scan-preview-dims">&mdash;</span>
+              </div>
+              <canvas id="scan-preview-canvas" class="scan-preview-canvas"></canvas>
+            </div>
+
+            <div class="action-row">
+              <button type="button" id="scan-add-page-btn" class="btn btn-primary">
+                Add Page to Scan
+              </button>
+              <button type="button" id="scan-discard-btn" class="btn btn-ghost">
+                Discard
+              </button>
+            </div>
+          </div>
+
+          <!-- Multi-page Scan Queue -->
+          <div id="scan-queue-card" class="card controls-card" hidden>
+            <div class="label-row">
+              <span class="control-label" id="scan-queue-title">Scanned Pages (0)</span>
+              <button type="button" id="scan-clear-queue-btn" class="btn btn-ghost btn-sm">Clear</button>
+            </div>
+            <div id="scan-queue-list" class="item-list" aria-live="polite"></div>
+            <div class="field-box">
+              <label for="scan-export-name">Export Filename</label>
+              <div class="input-with-unit">
+                <input type="text" id="scan-export-name" placeholder="FileMorph_Scan" autocomplete="off">
+                <span class="unit">.pdf/.zip</span>
+              </div>
+            </div>
+            <div class="action-row">
+              <button type="button" id="scan-export-pdf-btn" class="btn btn-primary">Export PDF</button>
+              <button type="button" id="scan-export-zip-btn" class="btn btn-secondary">Save ZIP</button>
+            </div>
+          </div>
+
+          <div id="scan-receipt" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <!-- ==================== COMPRESS TAB ==================== -->
+      <section id="panel-compress" role="tabpanel" aria-labelledby="tab-compress" hidden="until-found">
+        <div class="panel-inner">
+          <div class="section-intro">
+            <h2>Reduce Image Size</h2>
+            <p>Resize dimensions without upscaling, dial lossy quality, or hit an exact Target KB ceiling.</p>
+          </div>
+
+          <div class="card">
+            <div class="dropzone" id="compress-dropzone" role="button" tabindex="0" aria-label="Select or drop images to compress">
+              <input id="compress-file-input" type="file" accept="image/jpeg,image/png,image/webp,image/bmp,image/gif,image/svg+xml,.jpg,.jpeg,.png,.webp,.bmp,.gif,.svg" multiple hidden>
+              <div class="dropzone-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="4 14 10 14 10 20"></polyline>
+                  <polyline points="20 10 14 10 14 4"></polyline>
+                  <line x1="14" y1="10" x2="21" y2="3"></line>
+                  <line x1="3" y1="21" x2="10" y2="14"></line>
+                </svg>
+              </div>
+              <p class="dropzone-title">Tap to pick image(s)</p>
+              <p class="dropzone-sub">Great for uploads, forms &amp; portal limits</p>
+            </div>
+          </div>
+
+          <div class="card controls-card">
+            <div class="control-group">
+              <span class="control-label" id="compress-mode-label">Compression Mode</span>
+              <div class="segmented-grid cols-2" role="radiogroup" aria-labelledby="compress-mode-label" id="compress-mode-group">
+                <button type="button" class="seg-btn" role="radio" aria-checked="true" data-mode="manual">Manual Slider</button>
+                <button type="button" class="seg-btn" role="radio" aria-checked="false" data-mode="target">Target KB</button>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <span class="control-label" id="compress-format-label">Output Format</span>
+              <div class="segmented-grid cols-4" role="radiogroup" aria-labelledby="compress-format-label" id="compress-format-group">
+                <button type="button" class="seg-btn" role="radio" aria-checked="true" data-format="original">Auto</button>
+                <button type="button" class="seg-btn" role="radio" aria-checked="false" data-format="jpg">JPG</button>
+                <button type="button" class="seg-btn" role="radio" aria-checked="false" data-format="webp">WEBP</button>
+                <button type="button" class="seg-btn" role="radio" aria-checked="false" data-format="png">PNG</button>
+              </div>
+            </div>
+
+            <div class="control-group" id="compress-manual-wrap">
+              <div class="label-row">
+                <label class="control-label" for="compress-quality">Quality</label>
+                <output id="compress-quality-out" class="value-badge" for="compress-quality">0.78</output>
+              </div>
+              <input type="range" id="compress-quality" min="0.1" max="1" step="0.02" value="0.78">
+              <p class="field-hint">Lower quality gives smaller files; 0.70–0.85 is usually ideal.</p>
+              <div class="preset-chips" id="quick-target-chips" aria-label="Quick target size presets">
+                <button type="button" class="chip-btn" data-quick-kb="100">Hit &le; 100 KB</button>
+                <button type="button" class="chip-btn" data-quick-kb="200">Hit &le; 200 KB</button>
+                <button type="button" class="chip-btn" data-quick-kb="500">Hit &le; 500 KB</button>
+              </div>
+            </div>
+
+            <div class="control-group" id="compress-target-wrap" hidden>
+              <div class="label-row">
+                <label class="control-label" for="compress-target-kb">Max Target Size (KB)</label>
+                <span class="value-badge">Binary search</span>
+              </div>
+              <div class="preset-chips" id="target-kb-presets">
+                <button type="button" class="chip-btn" data-kb="50">50 KB</button>
+                <button type="button" class="chip-btn is-active" data-kb="100">100 KB</button>
+                <button type="button" class="chip-btn" data-kb="200">200 KB</button>
+                <button type="button" class="chip-btn" data-kb="500">500 KB</button>
+              </div>
+              <div class="input-with-unit">
+                <input type="number" id="compress-target-kb" min="10" max="10240" step="5" value="100" inputmode="numeric">
+                <span class="unit">KB</span>
+              </div>
+              <p class="field-hint">Searches quality (0.1–0.95) and steps down dimensions if needed to stay &le; target.</p>
+            </div>
+
+            <div class="control-group">
+              <div class="label-row">
+                <span class="control-label">Max Dimensions (No Upscale)</span>
+                <span class="muted-mini">Optional</span>
+              </div>
+              <div class="preset-chips" id="max-dim-presets">
+                <button type="button" class="chip-btn is-active" data-dim="0">Original</button>
+                <button type="button" class="chip-btn" data-dim="1920">1920px</button>
+                <button type="button" class="chip-btn" data-dim="1280">1280px</button>
+                <button type="button" class="chip-btn" data-dim="800">800px</button>
+              </div>
+              <div class="two-col-inputs">
+                <div class="field-box">
+                  <label for="compress-max-w">Max Width</label>
+                  <div class="input-with-unit">
+                    <input type="number" id="compress-max-w" min="0" max="10000" placeholder="Auto" inputmode="numeric">
+                    <span class="unit">px</span>
+                  </div>
+                </div>
+                <div class="field-box">
+                  <label for="compress-max-h">Max Height</label>
+                  <div class="input-with-unit">
+                    <input type="number" id="compress-max-h" min="0" max="10000" placeholder="Auto" inputmode="numeric">
+                    <span class="unit">px</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <label class="privacy-toggle" for="compress-strip-exif">
+              <input type="checkbox" id="compress-strip-exif" checked>
+              <span class="privacy-toggle-text">
+                <strong>Strip EXIF / GPS metadata</strong>
+                <small>Recommended for online forms &amp; privacy</small>
+              </span>
+            </label>
+
+            <div class="action-row">
+              <button type="button" id="compress-run-btn" class="btn btn-primary" disabled>
+                Compress Images
+              </button>
+              <button type="button" id="compress-zip-btn" class="btn btn-secondary" hidden>
+                Save ZIP
+              </button>
+              <button type="button" id="compress-clear-btn" class="btn btn-ghost" hidden>
+                Clear
+              </button>
+            </div>
+          </div>
+
+          <div id="compress-list" class="item-list" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <!-- ==================== PDF TOOLS TAB ==================== -->
+      <section id="panel-pdf" role="tabpanel" aria-labelledby="tab-pdf" hidden="until-found">
+        <div class="panel-inner">
+          <div class="section-intro">
+            <h2>PDF Tools</h2>
+            <p>Extract PDF pages as images or bundle ordered images into a single clean PDF.</p>
+          </div>
+
+          <div class="segmented-grid cols-4 sub-switcher" role="radiogroup" aria-label="PDF tool mode" id="pdf-mode-group">
+            <button type="button" class="seg-btn" role="radio" aria-checked="true" data-pdfmode="pdf2img">PDF&rarr;Img</button>
+            <button type="button" class="seg-btn" role="radio" aria-checked="false" data-pdfmode="img2pdf">Img&rarr;PDF</button>
+            <button type="button" class="seg-btn" role="radio" aria-checked="false" data-pdfmode="pagetools">Pages</button>
+            <button type="button" class="seg-btn" role="radio" aria-checked="false" data-pdfmode="textedit">Text Edit</button>
+          </div>
+
+          <!-- PDF -> IMAGES -->
+          <div id="pdf2img-section" class="sub-section">
+            <div class="card">
+              <div class="dropzone" id="pdf2img-dropzone" role="button" tabindex="0" aria-label="Select or drop a PDF file">
+                <input id="pdf2img-file-input" type="file" accept="application/pdf,.pdf" hidden>
+                <div class="dropzone-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                    <polyline points="14 2 14 8 20 8"></polyline>
+                    <line x1="9" y1="15" x2="15" y2="15"></line>
+                  </svg>
+                </div>
+                <p class="dropzone-title" id="pdf2img-drop-title">Tap to pick a PDF</p>
+                <p class="dropzone-sub" id="pdf2img-drop-sub">Pages render locally via pdf.js</p>
+              </div>
+            </div>
+
+            <div class="card controls-card">
+              <div class="control-group">
+                <span class="control-label" id="pdf2img-format-label">Image Format</span>
+                <div class="segmented-grid cols-3" role="radiogroup" aria-labelledby="pdf2img-format-label" id="pdf2img-format-group">
+                  <button type="button" class="seg-btn" role="radio" aria-checked="true" data-format="jpg">JPG</button>
+                  <button type="button" class="seg-btn" role="radio" aria-checked="false" data-format="png">PNG</button>
+                  <button type="button" class="seg-btn" role="radio" aria-checked="false" data-format="webp">WEBP</button>
+                </div>
+              </div>
+
+              <div class="control-group">
+                <span class="control-label" id="pdf2img-preset-label">Resolution / Quality</span>
+                <div class="segmented-grid cols-2" role="radiogroup" aria-labelledby="pdf2img-preset-label" id="pdf2img-preset-group">
+                  <button type="button" class="seg-btn" role="radio" aria-checked="true" data-preset="standard">Standard (~144 DPI)</button>
+                  <button type="button" class="seg-btn" role="radio" aria-checked="false" data-preset="high">High (~216 DPI)</button>
+                </div>
+              </div>
+
+              <div class="progress-wrap" id="pdf2img-progress-wrap" hidden>
+                <div class="label-row">
+                  <span id="pdf2img-progress-text" class="field-hint">Rendering pages&hellip;</span>
+                  <span id="pdf2img-progress-pct" class="value-badge">0%</span>
+                </div>
+                <progress id="pdf2img-progress" max="100" value="0">0%</progress>
+              </div>
+
+              <div class="action-row">
+                <button type="button" id="pdf2img-run-btn" class="btn btn-primary" disabled>
+                  Convert PDF
+                </button>
+                <button type="button" id="pdf2img-zip-btn" class="btn btn-secondary" hidden>
+                  Download All (.zip)
+                </button>
+              </div>
+            </div>
+
+            <div id="pdf2img-results" class="item-list" aria-live="polite"></div>
+          </div>
+
+          <!-- IMAGES -> PDF -->
+          <div id="img2pdf-section" class="sub-section" hidden>
+            <div class="card">
+              <div class="dropzone" id="img2pdf-dropzone" role="button" tabindex="0" aria-label="Select or drop images to combine into a PDF">
+                <input id="img2pdf-file-input" type="file" accept="image/jpeg,image/png,image/webp,image/bmp,image/gif,image/svg+xml,.jpg,.jpeg,.png,.webp,.bmp,.gif,.svg" multiple hidden>
+                <div class="dropzone-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                    <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                    <polyline points="21 15 16 10 5 21"></polyline>
+                  </svg>
+                </div>
+                <p class="dropzone-title">Add images for PDF</p>
+                <p class="dropzone-sub">Drag handle or use arrows to reorder pages</p>
+              </div>
+            </div>
+
+            <div class="card controls-card">
+              <div class="control-group">
+                <span class="control-label" id="img2pdf-pagesize-label">Page Size</span>
+                <div class="segmented-grid cols-2" role="radiogroup" aria-labelledby="img2pdf-pagesize-label" id="img2pdf-pagesize-group">
+                  <button type="button" class="seg-btn" role="radio" aria-checked="true" data-pagesize="a4">A4 (Auto-rotate)</button>
+                  <button type="button" class="seg-btn" role="radio" aria-checked="false" data-pagesize="fit">Fit to Image</button>
+                </div>
+              </div>
+
+              <div class="control-group">
+                <span class="control-label" id="img2pdf-margin-label">Margins</span>
+                <div class="segmented-grid cols-3" role="radiogroup" aria-labelledby="img2pdf-margin-label" id="img2pdf-margin-group">
+                  <button type="button" class="seg-btn" role="radio" aria-checked="false" data-margin="0">None</button>
+                  <button type="button" class="seg-btn" role="radio" aria-checked="true" data-margin="10">10 mm</button>
+                  <button type="button" class="seg-btn" role="radio" aria-checked="false" data-margin="20">20 mm</button>
+                </div>
+              </div>
+
+              <div class="progress-wrap" id="img2pdf-progress-wrap" hidden>
+                <div class="label-row">
+                  <span id="img2pdf-progress-text" class="field-hint">Building PDF&hellip;</span>
+                  <span id="img2pdf-progress-pct" class="value-badge">0%</span>
+                </div>
+                <progress id="img2pdf-progress" max="100" value="0">0%</progress>
+              </div>
+
+              <div class="field-box">
+                <label for="img2pdf-export-name">Output Filename (Optional)</label>
+                <div class="input-with-unit">
+                  <input type="text" id="img2pdf-export-name" placeholder="Auto-generated name" autocomplete="off">
+                  <span class="unit">.pdf</span>
+                </div>
+              </div>
+
+              <div class="action-row">
+                <button type="button" id="img2pdf-run-btn" class="btn btn-primary" disabled>
+                  Create PDF
+                </button>
+                <button type="button" id="img2pdf-clear-btn" class="btn btn-ghost" hidden>
+                  Clear
+                </button>
+              </div>
+            </div>
+
+            <div id="img2pdf-receipt" aria-live="polite"></div>
+            <div id="img2pdf-list" class="reorder-list" aria-label="Ordered images for PDF"></div>
+            <div id="reorder-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+          </div>
+
+          <!-- PAGE TOOLS (Rotate, Reorder, Remove, Extract Range, Merge PDFs via pdf-lib) -->
+          <div id="pagetools-section" class="sub-section" hidden>
+            <div class="card controls-card">
+              <div class="control-group">
+                <span class="control-label">Edit / Extract Single PDF</span>
+                <div class="dropzone dropzone-compact" id="pt-edit-dropzone" role="button" tabindex="0" aria-label="Select a PDF to rotate, reorder, remove pages, or extract a range">
+                  <input id="pt-edit-file-input" type="file" accept="application/pdf,.pdf" hidden>
+                  <p class="dropzone-title" id="pt-edit-drop-title">Tap to pick a PDF</p>
+                  <p class="dropzone-sub" id="pt-edit-drop-sub">Lossless vector edits via pdf-lib</p>
+                </div>
+              </div>
+
+              <div id="pt-edit-controls" class="control-group" hidden>
+                <div class="field-box">
+                  <label for="pt-range-input">Extract Page Range (e.g. 1-2, 4)</label>
+                  <div class="action-row">
+                    <div class="input-with-unit" style="flex:1 1 140px;">
+                      <input type="text" id="pt-range-input" placeholder="1-2, 4" autocomplete="off">
+                    </div>
+                    <button type="button" id="pt-extract-btn" class="btn btn-secondary btn-sm">Extract</button>
+                  </div>
+                </div>
+
+                <div class="action-row">
+                  <button type="button" id="pt-save-edited-btn" class="btn btn-primary btn-sm">Save Edited PDF</button>
+                  <button type="button" id="pt-clear-edited-btn" class="btn btn-ghost btn-sm">Clear</button>
+                </div>
+              </div>
+
+              <div id="pt-pages-list" class="item-list" aria-live="polite"></div>
+            </div>
+
+            <div class="card controls-card">
+              <div class="control-group">
+                <span class="control-label">Merge Multiple PDFs</span>
+                <div class="dropzone dropzone-compact" id="pt-merge-dropzone" role="button" tabindex="0" aria-label="Select multiple PDFs to merge">
+                  <input id="pt-merge-file-input" type="file" accept="application/pdf,.pdf" multiple hidden>
+                  <p class="dropzone-title">Add PDFs to merge</p>
+                  <p class="dropzone-sub">Combine 2+ PDFs in custom order</p>
+                </div>
+              </div>
+
+              <div id="pt-merge-list" class="item-list" aria-live="polite"></div>
+
+              <div class="action-row">
+                <button type="button" id="pt-merge-run-btn" class="btn btn-primary" disabled>Merge PDFs</button>
+                <button type="button" id="pt-merge-clear-btn" class="btn btn-ghost" hidden>Clear</button>
+              </div>
+            </div>
+
+            <div id="pagetools-receipt" aria-live="polite"></div>
+          </div>
+
+          <!-- PDF TEXT EDIT (Bounded, Layout-Safe via pdf.js + pdf-lib) -->
+          <div id="textedit-section" class="sub-section" hidden>
+            <div class="card controls-card">
+              <div class="control-group">
+                <span class="control-label">Bounded PDF Text Edit</span>
+                <div class="dropzone dropzone-compact" id="te-dropzone" role="button" tabindex="0" aria-label="Select a PDF with selectable text to edit">
+                  <input id="te-file-input" type="file" accept="application/pdf,.pdf" hidden>
+                  <p class="dropzone-title" id="te-drop-title">Tap to pick a PDF</p>
+                  <p class="dropzone-sub" id="te-drop-sub">Tap any highlighted text span to edit safely</p>
+                </div>
+              </div>
+
+              <div id="te-page-nav" class="te-page-nav" hidden>
+                <button type="button" id="te-prev-btn" class="btn btn-ghost btn-sm">&larr; Prev</button>
+                <span id="te-page-label" class="value-badge">Page 1 / 1</span>
+                <button type="button" id="te-next-btn" class="btn btn-ghost btn-sm">Next &rarr;</button>
+              </div>
+
+              <div id="te-warnings" aria-live="polite"></div>
+
+              <div id="te-stage-wrap" class="te-stage-wrap" hidden>
+                <div class="te-stage" id="te-stage">
+                  <canvas id="te-page-canvas" class="te-page-canvas"></canvas>
+                  <div id="te-overlay" class="te-overlay" aria-label="Selectable PDF text spans"></div>
+                </div>
+                <p class="field-hint">Tap a blue-outlined text box above to replace that span.</p>
+              </div>
+            </div>
+
+            <div id="te-span-editor" class="card controls-card" hidden>
+              <div class="label-row">
+                <span class="control-label">Edit Selected Span</span>
+                <span id="te-span-font-badge" class="value-badge">Helvetica</span>
+              </div>
+              <p id="te-span-subset-warn" class="warning-banner" hidden></p>
+
+              <div class="field-box">
+                <label for="te-span-input">Replacement Text</label>
+                <div class="input-with-unit">
+                  <input type="text" id="te-span-input" autocomplete="off">
+                </div>
+              </div>
+
+              <p id="te-glyph-warn" class="error-banner" hidden></p>
+
+              <div class="te-style-row">
+                <label class="te-color-field" for="te-bg-color">
+                  <span>Cover Fill</span>
+                  <input type="color" id="te-bg-color" value="#ffffff">
+                </label>
+                <label class="te-color-field" for="te-fg-color">
+                  <span>Text Color</span>
+                  <input type="color" id="te-fg-color" value="#111827">
+                </label>
+                <div class="te-size-tweak">
+                  <span class="receipt-label">Size</span>
+                  <div class="te-size-btns">
+                    <button type="button" id="te-size-minus" class="btn-icon" aria-label="Decrease font size">&minus;</button>
+                    <span id="te-size-val" class="value-badge">12pt</span>
+                    <button type="button" id="te-size-plus" class="btn-icon" aria-label="Increase font size">+</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="action-row">
+                <button type="button" id="te-apply-span-btn" class="btn btn-primary btn-sm">Apply Edit</button>
+                <button type="button" id="te-revert-span-btn" class="btn btn-ghost btn-sm">Revert</button>
+              </div>
+            </div>
+
+            <div id="te-save-card" class="card controls-card" hidden>
+              <div class="label-row">
+                <span class="control-label" id="te-edits-count">0 edited span(s)</span>
+                <button type="button" id="te-clear-edits-btn" class="btn btn-ghost btn-sm">Clear Edits</button>
+              </div>
+              <button type="button" id="te-save-pdf-btn" class="btn btn-primary" disabled>Save Edited PDF</button>
+            </div>
+
+            <div id="textedit-receipt" aria-live="polite"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== HISTORY TAB ==================== -->
+      <section id="panel-history" role="tabpanel" aria-labelledby="tab-history" hidden="until-found">
+        <div class="panel-inner">
+          <div class="section-intro">
+            <h2>History</h2>
+            <p>Recent on-device conversions and savings stored privately in your browser.</p>
+          </div>
+
+          <div class="card stats-card" id="history-stats">
+            <div class="stat">
+              <span class="stat-val" id="stat-total-jobs">0</span>
+              <span class="stat-lbl">Jobs</span>
+            </div>
+            <div class="stat-divider" aria-hidden="true"></div>
+            <div class="stat">
+              <span class="stat-val accent-green" id="stat-total-saved">0 B</span>
+              <span class="stat-lbl">Total Saved</span>
+            </div>
+          </div>
+
+          <label class="privacy-toggle" for="haptics-toggle" id="haptics-setting">
+            <input type="checkbox" id="haptics-toggle" checked>
+            <span class="privacy-toggle-text">
+              <strong>Haptic feedback</strong>
+              <small>Tactile taps on Android tabs, presets, scans &amp; exports</small>
+            </span>
+          </label>
+
+          <div class="history-toolbar">
+            <div class="preset-chips" id="history-filter-group">
+              <button type="button" class="chip-btn is-active" data-filter="all">All</button>
+              <button type="button" class="chip-btn" data-filter="convert">Convert</button>
+              <button type="button" class="chip-btn" data-filter="compress">Compress</button>
+              <button type="button" class="chip-btn" data-filter="pdf">PDF</button>
+            </div>
+            <button type="button" id="history-clear-btn" class="btn btn-ghost btn-sm" hidden>
+              Clear All
+            </button>
+          </div>
+
+          <div id="history-list" class="item-list" aria-live="polite"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Tab Navigation -->
+    <nav class="bottom-nav" aria-label="Primary app sections">
+      <div class="bottom-tablist cols-5" role="tablist" aria-label="FileMorph tools">
+        <button type="button" class="nav-tab" role="tab" id="tab-convert" aria-selected="true" tabindex="0">
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="17 1 21 5 17 9"></polyline>
+            <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+            <polyline points="7 23 3 19 7 15"></polyline>
+            <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
+          </svg>
+          <span>Convert</span>
+        </button>
+
+        <button type="button" class="nav-tab" role="tab" id="tab-scan" aria-selected="false" tabindex="-1">
+          <span class="nav-icon-wrap">
+            <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
+              <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
+              <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path>
+              <path d="M7 21H5a2 2 0 0 1-2-2v-2"></path>
+              <line x1="7" y1="12" x2="17" y2="12"></line>
+            </svg>
+            <span id="scan-nav-badge" class="nav-badge" hidden>0</span>
+          </span>
+          <span>Scan</span>
+        </button>
+
+        <button type="button" class="nav-tab" role="tab" id="tab-compress" aria-selected="false" tabindex="-1">
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="4 14 10 14 10 20"></polyline>
+            <polyline points="20 10 14 10 14 4"></polyline>
+            <line x1="14" y1="10" x2="21" y2="3"></line>
+            <line x1="3" y1="21" x2="10" y2="14"></line>
+          </svg>
+          <span>Compress</span>
+        </button>
+
+        <button type="button" class="nav-tab" role="tab" id="tab-pdf" aria-selected="false" tabindex="-1">
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+            <line x1="16" y1="13" x2="8" y2="13"></line>
+            <line x1="16" y1="17" x2="8" y2="17"></line>
+          </svg>
+          <span>PDF</span>
+        </button>
+
+        <button type="button" class="nav-tab" role="tab" id="tab-history" aria-selected="false" tabindex="-1">
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle>
+            <polyline points="12 6 12 12 16 14"></polyline>
+          </svg>
+          <span>History</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <!-- Embedded PDF Preview Modal (web/desktop fallback powered by local pdf.js) -->
+  <dialog id="pdf-preview-dialog" class="preview-dialog" closedby="any" aria-labelledby="pdf-preview-title">
+    <div class="preview-shell">
+      <header class="preview-header">
+        <div class="preview-heading">
+          <h1 id="pdf-preview-title" class="preview-title">PDF Preview</h1>
+          <span id="pdf-preview-meta" class="preview-meta"></span>
+        </div>
+        <button type="button" id="pdf-preview-close" class="icon-btn" aria-label="Close PDF preview">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </header>
+
+      <div id="pdf-preview-body" class="preview-body">
+        <p class="preview-status" id="pdf-preview-status">Loading PDF preview&hellip;</p>
+        <div id="pdf-preview-pages" class="preview-pages"></div>
+      </div>
+
+      <footer class="preview-footer">
+        <button type="button" id="pdf-preview-share" class="btn btn-secondary btn-sm">Share / Save</button>
+        <button type="button" id="pdf-preview-download" class="btn btn-primary btn-sm">Download PDF</button>
+      </footer>
+    </div>
+  </dialog>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "appId": "com.sam.filemorph",
+  "appName": "FileMorph",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#0f172a"
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

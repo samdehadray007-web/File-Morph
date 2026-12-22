@@ -1,0 +1,26 @@
+{
+  "name": "file-morph",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Android-only, offline-first File Converter & Image Compressor app built with HTML, CSS, JavaScript, and Capacitor.",
+  "scripts": {
+    "build": "node scripts/copy-vendor.mjs",
+    "serve": "node scripts/dev-server.mjs",
+    "cap:sync": "npm run build && cap sync android",
+    "cap:open": "cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/core": "^7.0.0",
+    "@capacitor/filesystem": "^7.1.9",
+    "@capacitor/haptics": "^7.0.5",
+    "@capacitor/share": "^7.0.4",
+    "jspdf": "^2.5.2",
+    "jszip": "^3.10.1",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^4.10.38"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.0.0"
+  }
+}
